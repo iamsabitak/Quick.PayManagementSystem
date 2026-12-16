@@ -1,16 +1,22 @@
 package com.example.merchantservice.service.impl;
 
 import com.example.merchantservice.dto.request.MerchantRequest;
+import com.example.merchantservice.dto.request.ListRequest;
+import com.example.merchantservice.dto.request.MerchantUpdateRequest;
 import com.example.merchantservice.dto.response.MerchantResponse;
+import com.example.merchantservice.dto.response.PagedResponse;
 import com.example.merchantservice.entity.Merchant;
 import com.example.merchantservice.exception.DuplicateEmailException;
 import com.example.merchantservice.exception.ResourceNotFoundException;
 import com.example.merchantservice.repository.MerchantRepository;
 import com.example.merchantservice.service.MerchantService;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 @Service
 @Transactional(readOnly = true)
@@ -31,8 +37,13 @@ public class MerchantServiceImpl implements MerchantService {
     }
 
     @Override
-    public List<MerchantResponse> findAll() {
-        return merchantRepository.findAll().stream().map(this::toResponse).toList();
+    public PagedResponse<MerchantResponse> findAll(ListRequest request) {
+        LocalDateTime fromDate = request.fromDate() == null ? null : request.fromDate().atStartOfDay();
+        LocalDateTime toDateExclusive = request.toDate() == null || request.toDate().equals(LocalDate.MAX)
+                ? null : request.toDate().plusDays(1).atStartOfDay();
+        Page<MerchantResponse> result = merchantRepository.findPageByCreatedAtRange(fromDate, toDateExclusive,
+                PageRequest.of(request.page() - 1, request.size())).map(this::toResponse);
+        return PagedResponse.from(result);
     }
 
     @Override
@@ -42,7 +53,7 @@ public class MerchantServiceImpl implements MerchantService {
 
     @Override
     @Transactional
-    public MerchantResponse update(Long id, MerchantRequest request) {
+    public MerchantResponse update(Long id, MerchantUpdateRequest request) {
         if (merchantRepository.existsByEmailAndIdNot(request.email(), id)) {
             throw new DuplicateEmailException(request.email());
         }
@@ -63,6 +74,6 @@ public class MerchantServiceImpl implements MerchantService {
 
     private MerchantResponse toResponse(Merchant merchant) {
         return new MerchantResponse(merchant.getId(), merchant.getName(), merchant.getEmail(), merchant.getPhone(),
-                merchant.getAddress(), merchant.getCreatedAt());
+                merchant.getAddress(), merchant.getCreatedAt() == null ? null : merchant.getCreatedAt().toLocalDate());
     }
 }
